@@ -37,6 +37,7 @@ def solve(D, P):
         q = P['bend']; m = Vector((s * q[0], q[1], q[2])); m = (m - d * m.dot(d)).normalized(); ca = max(-1, min(1, (a * a + l * l - b * b) / (2 * a * l))); va = d * ca + m * math.sqrt(1 - ca * ca)
         el = sh + va * a; vb = (sh + d * l - el).normalized(); vc = va.cross(vb).normalized(); up = orient(va, vc, sh); W['up' + n] = ch @ up; W['fo' + n] = ch @ orient(vb, vc, el)
         W['sh' + n] = ch @ T(*sh) @ Quaternion().slerp(up.to_quaternion(), .38).to_matrix().to_4x4()
-        if s > 0:
-            z = -(cl.to_quaternion().inverted() @ Vector(P['bd']).normalized()); y = -vb; y = (y - z * y.dot(z)).normalized(); W['blade'] = ch @ basis(y.cross(z), y, z, el + vb * b)
+        g = P['bd'] if s > 0 else P.get('bl')    # 剣の向き。bl があれば左手にも持つ
+        if g:
+            z = -(cl.to_quaternion().inverted() @ Vector(g).normalized()); y = -vb; y = (y - z * y.dot(z)).normalized(); W['blade' if s > 0 else 'bladeL'] = ch @ basis(y.cross(z), y, z, el + vb * b)
     return W

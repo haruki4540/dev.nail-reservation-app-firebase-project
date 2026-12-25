@@ -97,7 +97,8 @@ node prototype/test/values.js > core-tests/Tests/prototype-values.json    # リ�
 | ファイル | 中身 |
 |---|---|
 | `kit.py` | 装甲板、板の継ぎ目、通気口、ノズル、配管などを作る道具 |
-| `alto.py`、`dorga.py`、`rapina.py`、`cano.py` | 各機体の部品の形、寸法(`DIM`)、構え(`POSE`) |
+| `alto.py`、`dorga.py`、`rapina.py`、`cano.py`、敵の `valg.py`、`rin.py`、`oldo.py` | 各機体の部品の形、寸法(`DIM`)、構え(`POSE`) |
+| `foe.py` | 敵に共通の部品(核、あばらの板、なびく帯、手) |
 | `rig.py` | 構えから部品の位置を決める計算 |
 | `look.py` | 質感、照明、カメラ、背景 |
 | `build.py` | 組み立て、構え、描画、書き出し |
@@ -109,7 +110,7 @@ blender -b --factory-startup -P art/robot/build.py -- 出力.png --robot dorga -
 blender -b --factory-startup -P art/robot/build.py -- 出力.png --lite --glb アルト.glb --size 64x64 --spp 1
 ```
 
-- `--view`: front、right、back、side、low、bust、legs、wing。`--pose`: idle、stand、ready、slash。`--space` で宇宙の背景
+- `--view`: front、right、back、side、low、bust、legs、wing。`--pose`: idle、stand、ready、slash。敵には、部位が壊れた後の broken もある。`--space` で宇宙の背景
 - 三角形は、アルトの画像用が約16万、`--lite`(ゲーム用の軽い形)が約7万。1版のGLBはthree.jsで読めることを確認した。**Unityでの表示とiPhoneでの速さは未確認**
 - 塗装のはげと汚れは、まだ画像用の計算だけで、GLBには入らない。次に、これを画像に焼き付けてゲームでも使えるようにする
 - `art/robot/renders/` は、採用されたアルト2版の画像
