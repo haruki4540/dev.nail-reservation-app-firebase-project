@@ -246,7 +246,7 @@ class Part:
             if not x: break
 
     def ball(self, r, mat='dark', M=None):
-        bm = bmesh.new(); bmesh.ops.create_uvsphere(bm, u_segments=12 if self.lite else 24, v_segments=8 if self.lite else 14, radius=r); return self.put(bm, mat, M)
+        bm = bmesh.new(); bmesh.ops.create_uvsphere(bm, u_segments=16 if self.lite else 24, v_segments=10 if self.lite else 14, radius=r); return self.put(bm, mat, M)
 
     def rod(self, a, b, r, mat='steel', n=14):
         a, b = Vector(a), Vector(b); d = b - a
@@ -319,7 +319,7 @@ class Part:
         self.put(bm, mat, M @ RY(math.pi))[2] = M
 
     def build(self, mats, mirror=False):
-        out = bmesh.new(); out.faces.layers.float.new('pv'); rnd = random.Random(self.name)
+        out = bmesh.new(); out.faces.layers.float.new('pv'); out.verts.layers.float.new('sway'); out.verts.layers.float.new('phase'); rnd = random.Random(self.name)
         for bm, m, tm, _ in self.items:
             if mirror and tm: bmesh.ops.transform(bm, matrix=tm @ SC(-1, 1, 1) @ tm.inverted(), verts=bm.verts); bmesh.ops.reverse_faces(bm, faces=bm.faces)
             if mirror: bmesh.ops.scale(bm, vec=(-1, 1, 1), verts=bm.verts); bmesh.ops.reverse_faces(bm, faces=bm.faces)
