@@ -52,6 +52,19 @@ def flow(secs, k=5):
     return out
 
 
+def wrap(*rows, t=.05, n=5, ridge=.12, s=1):
+    """手足に巻く殻の断面。行は (y, 中心x, 中心z, 半径x, 半径z, 始めの角度, 終わりの角度[, 厚み])。角度は度で、0が前、90が外、180が後ろ。"""
+    out = []
+    for y, cx, cz, rx, rz, a0, a1, *th in rows:
+        th = th[0] if th else t; q = []
+        for i in range(n):
+            u = i / (n - 1); a = math.radians(a0 + (a1 - a0) * u); k = 1 + ridge * (1 - abs(2 * u - 1)); q.append((s * (cx + math.sin(a) * rx * k), y, cz - math.cos(a) * rz * k))
+        for i in reversed(range(n)):
+            u = i / (n - 1); a = math.radians(a0 + (a1 - a0) * u); k = (1 + ridge * (1 - abs(2 * u - 1))) - th / max(rx, rz); q.append((s * (cx + math.sin(a) * rx * k), y, cz - math.cos(a) * rz * k))
+        out.append([Vector(p) for p in q])
+    return out
+
+
 def _bevel(bm, r, seg=2, ang=.35, merge=True):
     if r <= 0: return
     bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-4)

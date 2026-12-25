@@ -92,23 +92,36 @@ node prototype/test/values.js > core-tests/Tests/prototype-values.json    # リ�
 - 移す途中で見つけ、試作とC#の両方で直した不具合: (1) 敵が連射の途中で体勢を崩し、その間に左腕が壊れると、敵が攻撃しなくなる。(2) 戦域の端では斬り込みが敵に届かない(敵の範囲を47、自機を54にした)
 
 ## 本番用の機体(Blender)
-主役機アルトの3Dモデルを、Blenderのプログラムで作っている(`art/robot/`)。関節の位置と構えの計算は `stage1.html` と同じなので、試作の動きをそのまま当てられる見込み(まだ構え4種でしか確かめていない)。
+機体の3Dモデルを、Blenderのプログラムで作っている(`art/robot/`)。形の決め方は `docs/mecha-design.md`。アルトは採用済み。ほかの3機は、設定画の下敷きとして形だけ作った段階。アルトの関節の位置と構えの計算は `stage1.html` と同じなので、試作の動きをそのまま当てられる見込み(まだ構え4種でしか確かめていない)。
 
 | ファイル | 中身 |
 |---|---|
 | `kit.py` | 装甲板、板の継ぎ目、通気口、ノズル、配管などを作る道具 |
-| `alto.py` | アルトの各部品の形 |
+| `alto.py`、`dorga.py`、`rapina.py`、`cano.py` | 各機体の部品の形、寸法(`DIM`)、構え(`POSE`) |
+| `rig.py` | 構えから部品の位置を決める計算 |
 | `look.py` | 質感、照明、カメラ、背景 |
 | `build.py` | 組み立て、構え、描画、書き出し |
 
 ```
 apt-get install -y --no-install-recommends blender python3-numpy
 blender -b --factory-startup -P art/robot/build.py -- 出力.png --view front --pose ready --size 700x850 --spp 24
+blender -b --factory-startup -P art/robot/build.py -- 出力.png --robot dorga --pose ready --fit all --size 900x900
 blender -b --factory-startup -P art/robot/build.py -- 出力.png --lite --glb アルト.glb --size 64x64 --spp 1
 ```
 
 - `--view`: front、right、back、side、low、bust、legs、wing。`--pose`: idle、stand、ready、slash。`--space` で宇宙の背景
-- 三角形は画像用が約30万、`--lite`(ゲーム用の軽い形)が約9万。GLBはthree.jsで読めることを確認した。**Unityでの表示とiPhoneでの速さは未確認**
+- 三角形は、アルトの画像用が約16万、`--lite`(ゲーム用の軽い形)が約7万。1版のGLBはthree.jsで読めることを確認した。**Unityでの表示とiPhoneでの速さは未確認**
 - 塗装のはげと汚れは、まだ画像用の計算だけで、GLBには入らない。次に、これを画像に焼き付けてゲームでも使えるようにする
-- `art/robot/renders/` は1版の画像。ユーザーは「顔がダサい、デザインが古臭い」と不合格にした。いまの `alto.py` は作りかけの2版で、イラストが決まるまで進めない
+- `art/robot/renders/` は、採用されたアルト2版の画像
 - Ubuntu版のBlenderにはノイズ除去がない。画像は外部の `oidn` で仕上げた
+
+### 設定画
+下敷きの立体から、ペンと塗りの絵を描く(`art/concept/`)。`ink.py` が線、影、ハイライト、`pal.py` が機体ごとの色、`sheet.py` が1枚へのまとめ。
+
+```
+apt-get install -y fonts-noto-cjk
+pip install numpy scipy Pillow OpenEXR oidn
+python art/concept/sheet.py 出力先のフォルダ dorga
+```
+
+色や線だけを変えた時は `--keep` を付けると、下敷きを作り直さない。1機に1分ほどかかる。

@@ -90,3 +90,31 @@ def _space(s, N, L, bg, co, pos):
     bpy.ops.mesh.primitive_uv_sphere_add(segments=256, ring_count=128, radius=R, location=(d.x * 190, d.y * 190, -R + 6)); o = bpy.context.object; o.data.materials.append(m); o.visible_diffuse = o.visible_glossy = False
     for p in o.data.polygons: p.use_smooth = True
     sun = bpy.data.objects.new('sun', bpy.data.lights.new('sun', 'SUN')); bpy.context.collection.objects.link(sun); sun.data.energy = 1.6; sun.rotation_euler = (.75, -.5, 0)
+
+
+# ── 絵の下敷き。線を引くための情報(向き、奥行き、部品、質感)と、粘土色の陰影を書き出す
+def passes(out, mats, names, light=(-.62, .74, .52)):
+    s = bpy.context.scene; vl = s.view_layers[0]
+    vl.use_pass_z = vl.use_pass_normal = vl.use_pass_material_index = vl.use_pass_object_index = True; a = vl.aovs.add(); a.name = 'pv'; a.type = 'VALUE'
+    for i, n in enumerate(names):
+        m = mats[n]; m.pass_index = i + 1; N, L = m.node_tree.nodes, m.node_tree.links; N.clear()
+        o = N.new('ShaderNodeOutputMaterial'); d = N.new('ShaderNodeBsdfDiffuse'); d.inputs[0].default_value = (.8, .8, .8, 1); L.new(d.outputs[0], o.inputs[0])
+        t = N.new('ShaderNodeAttribute'); t.attribute_name = 'pv'; v = N.new('ShaderNodeOutputAOV'); v.name = 'pv'; L.new(t.outputs['Fac'], v.inputs['Value'])
+    for i, o in enumerate([o for o in s.objects if o.type == 'MESH']): o.pass_index = i + 1
+    for o in [o for o in s.objects if o.type == 'LIGHT']: bpy.data.objects.remove(o)
+    k = bpy.data.objects.new('key', bpy.data.lights.new('key', 'SUN')); s.collection.objects.link(k); k.data.energy = 3.2; k.data.angle = .03; k.rotation_euler = (s.camera.matrix_world.to_3x3() @ Vector(light)).to_track_quat('Z', 'Y').to_euler()
+    w = bpy.data.worlds.new('clay'); w.use_nodes = True; w.node_tree.nodes['Background'].inputs[0].default_value = (1, 1, 1, 1); w.node_tree.nodes['Background'].inputs[1].default_value = .55; s.world = w
+    s.cycles.use_denoising = False; s.render.film_transparent = True; s.view_settings.view_transform = 'Raw'; s.cycles.max_bounces = 2; s.cycles.diffuse_bounces = 1
+    im = s.render.image_settings; im.file_format = 'OPEN_EXR_MULTILAYER'; im.color_depth = '32'; rx, ry = s.render.resolution_x, s.render.resolution_y
+    s.cycles.pixel_filter_type = 'BOX'; s.cycles.filter_width = .01; s.cycles.samples = 1; s.render.filepath = out + '_line.exr'; bpy.ops.render.render(write_still=True)
+    s.cycles.filter_width = 1.5; s.cycles.samples = 24; s.render.resolution_x, s.render.resolution_y = rx // 2, ry // 2; s.render.filepath = out + '_clay.exr'; bpy.ops.render.render(write_still=True)
+
+
+def fit(only=None, margin=.05):
+    """機体が画面いっぱいに入るよう、焦点距離と位置のずれを決める。only は入れたい部品の名前。"""
+    from bpy_extras.object_utils import world_to_camera_view as wcv
+    s = bpy.context.scene; c = s.camera; bpy.context.view_layer.update()
+    pts = [o.matrix_world @ v.co for o in s.objects if o.type == 'MESH' and (not only or o.name in only) for v in list(o.data.vertices)[::7]]
+    for _ in range(3):
+        q = [wcv(s, c, p) for p in pts]; x0, x1, y0, y1 = min(a.x for a in q), max(a.x for a in q), min(a.y for a in q), max(a.y for a in q); W, H = s.render.resolution_x, s.render.resolution_y; m = max(W, H)
+        k = (1 - 2 * margin) / max(x1 - x0, y1 - y0); c.data.shift_x += ((x0 + x1) / 2 - .5) * W / m; c.data.shift_y += ((y0 + y1) / 2 - .5) * H / m; c.data.lens *= k; c.data.shift_x *= k; c.data.shift_y *= k; bpy.context.view_layer.update()
