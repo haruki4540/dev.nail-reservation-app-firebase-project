@@ -20,7 +20,7 @@ const TYPES = ['std', 'heavy', 'swift', 'gunner'];
   if (process.env.THREE_JS) await p.route('**/three.min.js', r => r.fulfill({ body: fs.readFileSync(process.env.THREE_JS, 'utf8'), contentType: 'text/javascript' }));
   await p.goto('file://' + path.join(__dirname, '../stage1.html'));
   await p.waitForFunction(() => window.__g, null, { timeout: 50000 });
-  const setType = bd => p.evaluate(bd => { Object.assign(__g.HG.m[0], { bd, sw: 'std', gn: 'rapid', ar: '0', wn: 'std', hd: 'blade', cp: 'pry' }); __g.HG.cur = 0; __g.rebuild(); }, bd);
+  const setType = bd => p.evaluate(bd => { Object.assign(__g.HG.m[0], { hh: bd, bd, am: bd, lg: bd, sw: 'std', gn: 'rapid', ar: '0', wn: 'std', hd: 'blade', cp: 'pry' }); __g.HG.cur = 0; __g.rebuild(); }, bd);
   // 最大 max 秒ぶん進める。結果画面が出たら止まる。auto が偽なら操作しない
   const play = (max, auto = true) => p.evaluate(([max, auto]) => {
     const g = __g, T = i => { g.press(i); g.release(i); }, seq = [0, 0, 1, 0, 1, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 1, 0, 4];
@@ -43,7 +43,7 @@ const TYPES = ['std', 'heavy', 'swift', 'gunner'];
       }
       g.tick(1 / 60);
     }
-    const s = g.s, G = s.G; return { st: s.st, 秒: +G.t.toFixed(1), 自機HP: Math.round(G.hp), 敵HP: Math.round(G.eh), 撃墜: G.kills, スコア: Math.round(G.score) };
+    const s = g.s, G = s.G; return { st: s.st, 秒: +G.t.toFixed(1), 自機HP: Math.round(G.hp), 敵HP: Math.round(G.eh), 撃墜: G.kills, スコア: Math.round(G.score), 壊した部位: G.nb, 自機の大破: G.mb || 0 };
   }, [max, auto]);
   const until = async (n, auto) => { let r; for (let i = 0; i < n; i++) { r = await play(20, auto); if (r.st === 'end') break; } return r; };
   if (job === 'shots') {
