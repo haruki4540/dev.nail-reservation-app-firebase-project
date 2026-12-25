@@ -5,7 +5,7 @@
 ## 1. いまどこにいるか
 - レプロボは、ロボットに変形する機体で宇宙を戦う、iOS向け3Dアクションゲーム。2026年12月25日にユーザーが本採用を決めた
 - モードは、RTAモード(ロボの1対1、飛行機のレース)とストーリーモード(艦隊戦と国の育成)の2つ。内容は仕様書
-- できているのは、ブラウザで動く、飛行から一騎打ちまでの試作 `prototype/stage1.html` だけ。**1対1の計算はC#でも書いてある(一番下の章)。Unityプロジェクト、iOSアプリ、サーバーは未作成**
+- できているのは、ブラウザで動く、飛行から一騎打ちまでの試作 `prototype/stage1.html` だけ。**1対1の計算はC#でも書いてある(一番下の章)。Unityプロジェクト、iOSアプリ、サーバーは未作成**。主役機アルトの本番用モデルも作り始めた(同じく下の章)
 - 試作は面白さと操作感を確かめるためのもの。設計、技、数値は引き継ぎ、本番は作り直す想定
 - 最新の作業はブランチ `claude/blissful-goldberg-0v7492` にある(`claude/adoring-thompson-mk327v` の内容も取り込み済み)。**`main` は最初のREADMEだけ**なので、必ずこのブランチから始める
 
@@ -90,3 +90,25 @@ node prototype/test/values.js > core-tests/Tests/prototype-values.json    # リ�
 - 試作の数値を変えたら `values.js` で書き出し直す。C#の値と違うとテストが失敗する
 - 自動操縦での撃破時間の中央値(試作は1機15〜35戦、C#は200戦): アルト 29.5秒と32.0秒、ドルガ 26.3秒と27.4秒、ラピナ 32.3秒と33.2秒、カノープス 40.1秒と40.4秒
 - 移す途中で見つけ、試作とC#の両方で直した不具合: (1) 敵が連射の途中で体勢を崩し、その間に左腕が壊れると、敵が攻撃しなくなる。(2) 戦域の端では斬り込みが敵に届かない(敵の範囲を47、自機を54にした)
+
+## 本番用の機体(Blender)
+主役機アルトの3Dモデルを、Blenderのプログラムで作っている(`art/robot/`)。関節の位置と構えの計算は `stage1.html` と同じなので、試作の動きをそのまま当てられる見込み(まだ構え4種でしか確かめていない)。
+
+| ファイル | 中身 |
+|---|---|
+| `kit.py` | 装甲板、板の継ぎ目、通気口、ノズル、配管などを作る道具 |
+| `alto.py` | アルトの各部品の形 |
+| `look.py` | 質感、照明、カメラ、背景 |
+| `build.py` | 組み立て、構え、描画、書き出し |
+
+```
+apt-get install -y --no-install-recommends blender python3-numpy
+blender -b --factory-startup -P art/robot/build.py -- 出力.png --view front --pose ready --size 700x850 --spp 24
+blender -b --factory-startup -P art/robot/build.py -- 出力.png --lite --glb アルト.glb --size 64x64 --spp 1
+```
+
+- `--view`: front、right、back、side、low、bust、legs、wing。`--pose`: idle、stand、ready、slash。`--space` で宇宙の背景
+- 三角形は画像用が約30万、`--lite`(ゲーム用の軽い形)が約9万。GLBはthree.jsで読めることを確認した。**Unityでの表示とiPhoneでの速さは未確認**
+- 塗装のはげと汚れは、まだ画像用の計算だけで、GLBには入らない。次に、これを画像に焼き付けてゲームでも使えるようにする
+- `art/robot/renders/` に見本の画像を置いてある
+- Ubuntu版のBlenderにはノイズ除去がない。画像は外部の `oidn` で仕上げた
