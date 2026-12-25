@@ -1,9 +1,10 @@
 """ロボットの部品を作る道具。座標は試作と同じで、上が+Y、前が-Z、右が+X。"""
 import bpy, bmesh, math, random
 from mathutils import Matrix, Vector
+from mathutils.bvhtree import BVHTree
 
-MATS = ['white', 'navy', 'red', 'dark', 'gun', 'steel', 'glow', 'black', 'glass', 'hot', 'grey', 'navy2']
-ALT = {'white': 'grey', 'navy': 'navy2', 'red': 'red', 'gun': 'dark', 'dark': 'gun'}   # 段差を付けた面の色
+MATS = ['white', 'ink', 'accent', 'dark', 'gun', 'steel', 'glow', 'black', 'glass', 'hot', 'grey', 'ink2']
+ALT = {'white': 'grey', 'ink': 'ink2', 'accent': 'accent', 'gun': 'dark', 'dark': 'gun'}   # 段差を付けた面の色
 
 
 def T(x=0, y=0, z=0): return Matrix.Translation((x, y, z))
@@ -23,10 +24,38 @@ def S(y, x0, x1, z0, z1, c=.25):
 def C(y, w, z0, z1, c=.25): return S(y, -w, w, z0, z1, c)
 
 
-def _bevel(bm, r, seg=2, ang=.35):
+def H(y, *pts):
+    """左右対称の断面。pts は右半分の (x, z) を前から後ろへ。x が 0 の点は中央の稜線になる。"""
+    return [Vector((x, y, z)) for x, z in pts] + [Vector((-x, y, z)) for x, z in reversed(pts) if x > 1e-6]
+
+
+def P(y, *pts): return [Vector((x, y, z)) for x, z in pts]
+
+
+# 断面を前後(+Z)へつなぐ時に使う。断面の (x, z) が、(x, 高さ) になる
+ALONG = Matrix(((1, 0, 0, 0), (0, 0, 1, 0), (0, 1, 0, 0), (0, 0, 0, 1)))
+
+
+def flow(secs, k=5):
+    """断面の間をなめらかな曲線で補う。縦の稜線は鋭いまま、長さ方向だけが流れる形になる。"""
+    ys = [s[0].y for s in secs]; n = len(secs); out = []
+    def tan(f):
+        d = [(f[i + 1] - f[i]) / (ys[i + 1] - ys[i]) for i in range(n - 1)]
+        return [d[0]] + [0 if a * b <= 0 else 2 * a * b / (a + b) for a, b in zip(d, d[1:])] + [d[-1]]
+    tr = [[tan([s[j][c] for s in secs]) for c in (0, 2)] for j in range(len(secs[0]))]
+    for i in range(n - 1):
+        h = ys[i + 1] - ys[i]
+        for q in range(k + (i == n - 2)):
+            t = q / k; a, b, c, d = 2 * t ** 3 - 3 * t * t + 1, t ** 3 - 2 * t * t + t, 3 * t * t - 2 * t ** 3, t ** 3 - t * t
+            f = lambda j, e: a * secs[i][j][(0, 2)[e]] + b * h * tr[j][e][i] + c * secs[i + 1][j][(0, 2)[e]] + d * h * tr[j][e][i + 1]
+            out.append([Vector((f(j, 0), ys[i] + h * t, f(j, 1))) for j in range(len(secs[0]))])
+    return out
+
+
+def _bevel(bm, r, seg=2, ang=.35, merge=True):
     if r <= 0: return
     bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-4)
-    bmesh.ops.dissolve_limit(bm, angle_limit=.02, verts=bm.verts, edges=bm.edges)
+    if merge: bmesh.ops.dissolve_limit(bm, angle_limit=.02, verts=bm.verts, edges=bm.edges)
     e = [x for x in bm.edges if len(x.link_faces) == 2 and x.calc_face_angle(0) > ang]
     bmesh.ops.bevel(bm, geom=e, offset=r, offset_type='OFFSET', segments=seg, profile=.6, affect='EDGES', clamp_overlap=True)
 
@@ -84,17 +113,18 @@ class Part:
         self.items.append([bm, mat, None, False]); return self.items[-1]
 
     # ── 装甲板。cuts の平面で分割して継ぎ目を作り、中に暗い芯を入れる
-    def armor(self, secs, mat='white', M=None, cuts=(), gap=.014, r=.018, core=True, seg=2, panel=.6):
+    def armor(self, secs, mat='white', M=None, cuts=(), gap=.014, r=.018, core=True, seg=2, panel=.6, smooth=False):
         got = []
         if cuts and core:
             # 断面ごとに縮める。全体を縮めると、反った形では芯がはみ出す
             q = []; y0, y1 = secs[0][0].y, secs[-1][0].y
             for s in secs:
                 c = sum(s, Vector()) / len(s); y = min(max(s[0].y, y0 + (y1 - y0) * .015), y1 - (y1 - y0) * .015); m = min(.012, *(max(abs(p[k] - c[k]) for p in s) * .4 for k in (0, 2)))
+                if smooth: q.append([Vector((c.x + (p.x - c.x) * .88, y, c.z + (p.z - c.z) * .88)) for p in s]); continue
                 q.append([Vector((p.x - math.copysign(min(m, abs(p.x - c.x)), p.x - c.x), y, p.z - math.copysign(min(m, abs(p.z - c.z)), p.z - c.z))) for p in s])
             self.put(_loft(q), 'black', M)
         for bm in _split(_loft(secs), cuts, gap):
-            _bevel(bm, r * .62, 1 if self.lite else seg); extra = self._small(bm, mat) if panel and not self.lite else []
+            _bevel(bm, r * .62, 1 if self.lite else seg, .45 if smooth else .35, not smooth); extra = self._small(bm, mat) if panel and not self.lite else []
             if not self.lite: _panel(bm, self.rnd, panel)
             got.append(self.put(bm, mat, M)); n = len(self.items)
             for fn in extra: fn(M or Matrix())
@@ -123,10 +153,45 @@ class Part:
             if R.random() < .45 and long > .24:
                 w, h, x = R.choice(((.1, .055), (.07, .07), (.14, .03))) + (R.choice((-1, 1)) * long * .2,)
                 out.append(lambda M, P=F @ T(x, wide * R.uniform(-.12, .12), -.002), w=w, h=h, m=R.choice(('grey', 'gun', 'dark', mat)): (self.box(w + .012, h + .012, .006, 'black', M @ P, 0), self.box(w, h, .014, m, M @ P, .003)))
-            if R.random() < .4 and mat != 'red':
+            if R.random() < .4 and mat != 'accent':
                 s = R.choice(('CAUTION', 'NO STEP', 'REP-01', 'LOCK', 'VENT', 'A-7')); z = min(.036, wide * .16)
-                out.append(lambda M, P=F @ T(-long * .12, -wide * .27, -.0045), s=s, z=z, m='red' if s == 'CAUTION' else 'gun' if mat in ('white', 'grey') else 'white': self.text(s, z, M @ P, m))
+                out.append(lambda M, P=F @ T(-long * .12, -wide * .27, -.0045), s=s, z=z, m='accent' if s == 'CAUTION' else 'gun' if mat in ('white', 'grey') else 'white': self.text(s, z, M @ P, m))
         return out
+
+    def skin(self, secs, mat='white', M=None, cuts=(), gap=.012, r=.014, k=5, band=None):
+        """流れる曲面の装甲。band を渡すと、切り分けた中で一番小さい板をその色にする。"""
+        got = self.armor(flow(secs, 3 if self.lite else k), mat, M, cuts, gap, r, True, 2, 0, True)
+        if band: min(got, key=lambda i: abs(i[0].calc_volume()))[1] = band
+        return got
+
+    def on(self, o, d, roll=0):
+        """o から d の向きに当たった面の上の位置と向き。返す行列の -Z が外向き。"""
+        o, d = Vector(o), Vector(d).normalized(); best = None
+        for bm, m, t, small in self.items:
+            if small: continue
+            h, n, _, q = BVHTree.FromBMesh(bm).ray_cast(o, d)
+            if h and (best is None or q < best[0]): best = (q, h, n)
+        if not best: raise ValueError(f'{self.name}: {tuple(o)} から面に当たらない')
+        z = best[2] if best[2].dot(d) > 0 else -best[2]; up = Vector((0, 1, 0)) if abs(z.y) < .9 else Vector((0, 0, 1)); x = up.cross(z).normalized(); y = z.cross(x); h = best[1]
+        return Matrix(((x.x, y.x, z.x, h.x), (x.y, y.y, z.y, h.y), (x.z, y.z, z.z, h.z), (0, 0, 0, 1))) @ RZ(roll)
+
+    def mark(self, s, size, o, d, mat='gun', roll=0):
+        if not self.lite: self.text(s, size, self.on(o, d, roll) @ T(0, 0, -.002), mat); self.items[-1][3] = True
+
+    def studs(self, d, pts, r=.011):
+        if self.lite: return
+        for o in pts: self.cyl(r, .012, 'gun', self.on(o, d) @ RX(math.pi / 2), 8, .002); self.items[-1][3] = True
+
+    def hatch(self, w, h, o, d, mat='ink2', roll=0, c=.3):
+        """小さな点検口。"""
+        if self.lite: return
+        M = self.on(o, d, roll); q = lambda w, h: [(-w / 2 + h * c, h / 2), (w / 2, h / 2), (w / 2 - h * c, -h / 2), (-w / 2, -h / 2)]
+        self.plate(q(w + .014, h + .014), -.002, .03, 'black', M, 0); self.plate(q(w, h), -.006, .03, mat, M, .002)
+        for it in self.items[-2:]: it[3] = True
+
+    def strip(self, pts, w, mat='glow', n=6):
+        """点をつなぐ細い光。"""
+        for a, b in zip(pts, pts[1:]): self.rod(a, b, w, mat, n)
 
     # ── 多角形の板。pts は (x, y)、z0 が手前
     def plate(self, pts, z0, z1, mat='white', M=None, r=.012, top=1.0):

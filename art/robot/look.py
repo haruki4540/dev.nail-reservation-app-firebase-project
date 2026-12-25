@@ -9,7 +9,7 @@ def _paint(name, col, rough=.34, metal=0., wear=1., coat=.35, bare=(.26, .27, .2
     co = new('ShaderNodeTexCoord'); big = new('ShaderNodeTexNoise'); big.inputs['Scale'].default_value = 2.3; big.inputs['Detail'].default_value = 8; fine = new('ShaderNodeTexNoise'); fine.inputs['Scale'].default_value = 26; fine.inputs['Detail'].default_value = 6
     for q in (big, fine): L.new(co.outputs['Object'], q.inputs['Vector'])
     # 縁の塗装はげ: 角を丸めた法線との差で縁を見つけ、むらを掛ける
-    bv = new('ShaderNodeBevel', samples=4); bv.inputs['Radius'].default_value = .024; ge = new('ShaderNodeNewGeometry'); dot = new('ShaderNodeVectorMath', operation='DOT_PRODUCT'); L.new(bv.outputs[0], dot.inputs[0]); L.new(ge.outputs['Normal'], dot.inputs[1])
+    bv = new('ShaderNodeBevel', samples=8); bv.inputs['Radius'].default_value = .012; ge = new('ShaderNodeNewGeometry'); dot = new('ShaderNodeVectorMath', operation='DOT_PRODUCT'); L.new(bv.outputs[0], dot.inputs[0]); L.new(ge.outputs['Normal'], dot.inputs[1])
     ed = new('ShaderNodeMapRange'); ed.inputs[1].default_value = .985; ed.inputs[2].default_value = .9; L.new(dot.outputs['Value'], ed.inputs[0])
     nz = new('ShaderNodeMapRange'); nz.inputs[1].default_value = .44; nz.inputs[2].default_value = .56; L.new(fine.outputs['Fac'], nz.inputs[0]); mk = _math(N, L, 'MULTIPLY', ed.outputs[0], nz.outputs[0]); mk = _math(N, L, 'MULTIPLY', mk, wear)
     # くぼみの汚れ
@@ -18,7 +18,7 @@ def _paint(name, col, rough=.34, metal=0., wear=1., coat=.35, bare=(.26, .27, .2
     d = new('ShaderNodeMixRGB'); L.new(dk, d.inputs[0]); L.new(base.outputs[0], d.inputs[1]); d.inputs[2].default_value = (.035, .03, .028, 1)
     e = new('ShaderNodeMixRGB'); L.new(mk, e.inputs[0]); L.new(d.outputs[0], e.inputs[1]); e.inputs[2].default_value = (*bare, 1); L.new(e.outputs[0], b.inputs['Base Color'])
     r = new('ShaderNodeMapRange'); r.inputs[3].default_value = rough - .1; r.inputs[4].default_value = rough + .16; L.new(big.outputs['Fac'], r.inputs[0]); L.new(r.outputs[0], b.inputs['Roughness'])
-    mt = new('ShaderNodeMapRange'); mt.inputs[3].default_value = metal; mt.inputs[4].default_value = 1; L.new(mk, mt.inputs[0]); L.new(mt.outputs[0], b.inputs['Metallic'])
+    mt = new('ShaderNodeMapRange'); mt.inputs[3].default_value = metal; mt.inputs[4].default_value = max(metal, .35); L.new(mk, mt.inputs[0]); L.new(mt.outputs[0], b.inputs['Metallic'])
     b.inputs['Coat Weight'].default_value = coat; b.inputs['Coat Roughness'].default_value = .12
     return m
 
@@ -37,12 +37,13 @@ def _emit(name, col, k):
 
 
 def materials():
-    g = bpy.data.materials.new('glass'); g.use_nodes = True; b = g.node_tree.nodes['Principled BSDF']; b.inputs['Base Color'].default_value = (.012, .03, .05, 1); b.inputs['Roughness'].default_value = .06; b.inputs['Coat Weight'].default_value = 1
-    return dict(white=_paint('white', (.52, .54, .565)), grey=_paint('grey', (.21, .232, .262), .4), navy2=_paint('navy2', (.045, .10, .20), .36), navy=_paint('navy', (.022, .05, .16), .3), red=_paint('red', (.6, .035, .012), .3), dark=_paint('dark', (.045, .05, .06), .42, .75, .6, 0, dirt=.3), gun=_paint('gun', (.2, .21, .23), .36, .9, .7, 0),
-                steel=_paint('steel', (.62, .64, .67), .2, 1, .3, 0, dirt=.3), black=_paint('black', (.012, .012, .014), .6, .3, 0, 0, dirt=0), glow=_emit('glow', (.02, .42, 1), 5), hot=_emit('hot', (.06, .5, 1), 9), glass=g)
+    g = bpy.data.materials.new('glass'); g.use_nodes = True; b = g.node_tree.nodes['Principled BSDF']; b.inputs['Base Color'].default_value = (.004, .006, .009, 1); b.inputs['Roughness'].default_value = .06; b.inputs['Coat Weight'].default_value = 1
+    return dict(white=_paint('white', (.44, .455, .48), .3, wear=.3, coat=.45, dirt=.25, var=.02), grey=_paint('grey', (.26, .28, .31), .36, wear=.25, dirt=.25), ink=_paint('ink', (.017, .019, .024), .33, .15, .3, .4, bare=(.2, .21, .23), dirt=.2), ink2=_paint('ink2', (.05, .055, .065), .4, .2, .3, .2, dirt=.2), accent=_paint('accent', (.85, .16, .01), .32, wear=.3, dirt=.2),
+                dark=_paint('dark', (.022, .024, .029), .42, .7, .4, 0, dirt=.3), gun=_paint('gun', (.11, .117, .13), .33, .95, .4, 0), steel=_paint('steel', (.5, .52, .55), .2, 1, .2, 0, dirt=.3), black=_paint('black', (.006, .006, .007), .6, .2, 0, 0, dirt=0),
+                glow=_emit('glow', (.0, .36, 1), 3.4), hot=_emit('hot', (.02, .45, 1), 6), glass=g)
 
 
-FLAT = dict(white=(.52, .54, .565, 0, .4), grey=(.21, .232, .262, 0, .45), navy=(.022, .05, .16, 0, .35), navy2=(.045, .10, .20, 0, .4), red=(.6, .035, .012, 0, .35), dark=(.045, .05, .06, .75, .45), gun=(.2, .21, .23, .9, .4), steel=(.62, .64, .67, 1, .25), black=(.012, .012, .014, .2, .65))
+FLAT = dict(white=(.60, .62, .65, 0, .3), grey=(.26, .28, .31, 0, .4), ink=(.017, .019, .024, .15, .35), ink2=(.05, .055, .065, .2, .4), accent=(.85, .16, .01, 0, .35), dark=(.022, .024, .029, .7, .45), gun=(.11, .117, .13, .95, .35), steel=(.5, .52, .55, 1, .25), black=(.006, .006, .007, .2, .65))
 
 
 def flat(mats):
@@ -54,7 +55,7 @@ def flat(mats):
         n.inputs['Base Color'].default_value = (r, g, b, 1); n.inputs['Metallic'].default_value = m; n.inputs['Roughness'].default_value = q
 
 
-VIEW = {'front': ((-4.6, 12.0, .2), (0, 0, .62), 43), 'right': ((6.6, 10.6, .3), (0, 0, .2), 50), 'back': ((5.4, -11.4, 2.2), (0, 0, .4), 50), 'low': ((-3.2, 6.6, -2.4), (0, 0, .5), 40), 'bust': ((-2.0, 5.2, 2.0), (0, .1, 1.5), 60), 'legs': ((-2.6, 6.0, -.9), (0, 0, -1.9), 60), 'wing': ((-1.5, 7.0, 3.2), (1.8, 0, 2.6), 70), 'side': ((-10.4, .4, .6), (0, 0, .15), 52)}
+VIEW = {'hero': ((-3.4, 8.6, -2.3), (0, 0, .75), 40), 'face': ((-1.25, 3.1, 2.15), (0, 0, 2.25), 85), 'face2': ((-3.2, 1.1, 2.5), (0, -.15, 2.25), 85), 'front': ((-4.6, 12.0, .2), (0, 0, .62), 43), 'chest': ((-2.6, 6.8, 1.4), (0, 0, 1.0), 62), 'lower': ((-2.8, 7.0, -.6), (0, 0, -1.75), 62), 'rear': ((3.4, -8.2, 1.8), (0, 0, .4), 42), 'right': ((6.6, 10.6, .3), (0, 0, .2), 50), 'back': ((5.4, -11.4, 2.2), (0, 0, .4), 50), 'low': ((-3.2, 6.6, -2.4), (0, 0, .5), 40), 'bust': ((-2.0, 5.2, 2.0), (0, .1, 1.5), 60), 'legs': ((-2.6, 6.0, -.9), (0, 0, -1.9), 60), 'wing': ((-1.5, 7.0, 3.2), (1.8, 0, 2.6), 70), 'side': ((-10.4, .4, .6), (0, 0, .15), 52)}
 
 
 def scene(view, w, h, spp, space=False):
@@ -63,8 +64,8 @@ def scene(view, w, h, spp, space=False):
     except Exception: s.cycles.use_denoising = False; print('ノイズ除去なし')
     s.render.resolution_x, s.render.resolution_y = w, h; s.render.image_settings.color_depth = '16'; vl = s.view_layers[0]; vl.use_pass_normal = True; vl.cycles.denoising_store_passes = True; s.view_settings.view_transform = 'AgX'; s.view_settings.look = 'AgX - Medium High Contrast'; s.view_settings.exposure = .3
     pos, tgt, lens = VIEW[view]; cam = bpy.data.objects.new('cam', bpy.data.cameras.new('cam')); bpy.context.collection.objects.link(cam); s.camera = cam; cam.location = pos; cam.data.lens = lens; cam.data.clip_end = 2000; cam.rotation_euler = (Vector(tgt) - Vector(pos)).to_track_quat('-Z', 'Y').to_euler()
-    f = -1 if view == 'back' else 1
-    for loc, size, col, k in (((-6 * f, 6 * f, 8), 4, (1, .9, .78), 2300), ((8 * f, 3 * f, 2), 6, (.45, .68, 1), 260), ((3 * f, -8 * f, 6), 4, (.6, .8, 1), 900), ((-6 * f, -6 * f, 1), 3, (.7, .85, 1), 420), ((0, 5 * f, -7), 7, (.3, .55, 1), 260)):
+    f = -1 if view == 'back' or view == 'rear' else 1
+    for loc, size, col, k in (((-6 * f, 6 * f, 8), 4, (1, .93, .85), 1500), ((8 * f, 3 * f, 2), 6, (.45, .68, 1), 110), ((3 * f, -8 * f, 6), 4, (.6, .8, 1), 900), ((-6 * f, -6 * f, 1), 3, (.7, .85, 1), 420), ((0, 5 * f, -7), 7, (.3, .55, 1), 120)):
         l = bpy.data.objects.new('l', bpy.data.lights.new('l', 'AREA')); bpy.context.collection.objects.link(l); l.data.size = size; l.data.color = col; l.data.energy = k; l.location = loc; l.rotation_euler = (-Vector(loc)).to_track_quat('-Z', 'Y').to_euler(); l.visible_camera = False
     wd = bpy.data.worlds.new('w'); s.world = wd; wd.use_nodes = True; N, L = wd.node_tree.nodes, wd.node_tree.links; bg = N['Background']; co = N.new('ShaderNodeTexCoord'); sep = N.new('ShaderNodeSeparateXYZ'); L.new(co.outputs['Generated'], sep.inputs[0]); rp = N.new('ShaderNodeValToRGB'); mr = N.new('ShaderNodeMapRange'); mr.inputs[1].default_value = -1; L.new(sep.outputs[2], mr.inputs[0]); L.new(mr.outputs[0], rp.inputs[0])
     e = rp.color_ramp.elements; e[0].color = (.05, .12, .26, 1); e[1].color = (.012, .014, .022, 1); e.new(.46).color = (.03, .055, .11, 1); e.new(.62).color = (.02, .025, .045, 1); L.new(rp.outputs[0], bg.inputs[0]); bg.inputs[1].default_value = .55

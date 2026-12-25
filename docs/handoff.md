@@ -110,5 +110,5 @@ blender -b --factory-startup -P art/robot/build.py -- 出力.png --lite --glb �
 - `--view`: front、right、back、side、low、bust、legs、wing。`--pose`: idle、stand、ready、slash。`--space` で宇宙の背景
 - 三角形は画像用が約30万、`--lite`(ゲーム用の軽い形)が約9万。GLBはthree.jsで読めることを確認した。**Unityでの表示とiPhoneでの速さは未確認**
 - 塗装のはげと汚れは、まだ画像用の計算だけで、GLBには入らない。次に、これを画像に焼き付けてゲームでも使えるようにする
-- `art/robot/renders/` に見本の画像を置いてある
+- `art/robot/renders/` は1版の画像。ユーザーは「顔がダサい、デザインが古臭い」と不合格にした。いまの `alto.py` は作りかけの2版で、イラストが決まるまで進めない
 - Ubuntu版のBlenderにはノイズ除去がない。画像は外部の `oidn` で仕上げた
