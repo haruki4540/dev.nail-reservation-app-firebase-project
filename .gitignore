@@ -1,0 +1,30 @@
+# Unity
+[Ll]ibrary/
+[Tt]emp/
+[Oo]bj/
+[Bb]uild/
+[Bb]uilds/
+[Ll]ogs/
+[Uu]ser[Ss]ettings/
+*.csproj
+*.sln
+
+# Core の自動テスト(Unityを使わない)
+!core-tests/**/*.csproj
+core-tests/**/[Bb]in/
+
+# Xcode / macOS
+DerivedData/
+xcuserdata/
+.DS_Store
+
+# Cloudflare
+node_modules/
+.wrangler/
+.dev.vars
+.env*
+
+prototype/test/out/
+
+# Python
+__pycache__/
