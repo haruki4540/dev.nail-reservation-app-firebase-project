@@ -45,12 +45,15 @@ three.js r160、1ファイル、画像素材なし。1行が長いので、行�
 node prototype/test/run.js boss    # 4機でボス戦を自動操縦。撃破時間をそろえる目安
 node prototype/test/run.js full    # 飛行から撃破まで
 node prototype/test/run.js idle    # 放置して、ボス戦で撃破されるか、飛行で被弾するか
+node prototype/test/camera.js 120  # カメラの回転と傾きを測る(60か120)
 node prototype/test/run.js shots   # 格納庫の画像を prototype/test/out/ に保存
 ```
 playwrightが必要。CDNに届かない環境では `npm pack three@0.160.0` を展開し、`THREE_JS=<three.min.jsの場所>` を付ける。自動操縦はどの機体も約30〜50秒で撃破する。人が遊んだ時の難しさは分からない。
 
 ## 7. つまずいた点
 - 飛行の速さと旋回でユーザーが酔った。酔いを防ぐ決まり(仕様書4章)を守る
+- 速度を下げても酔いは残った。原因は、水平に戻る傾き(毎秒100度)と、衝突や斬り込みでの急回転。カメラを変えたら `node prototype/test/camera.js` で測り直す(上限は仕様書4章)
+- コマ数はHZ(画面)とTG(目標)で管理する(`loop`、`pace`、画質の段階は `LQ`)。1コマごとに決まった量を足す処理は、120コマで速さが変わるので `dt` を使う
 - 爆発と閃光は、近いと画面が真っ白になる。距離で弱める
 - 連打だけでボスが固まり続けないよう、ひるみの上限(`G.ps`)と、攻撃前の耐性を入れてある
 - 必殺技の間、レプリカがカメラを塞がないよう、位置を機体ごとに変えてある
