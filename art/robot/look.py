@@ -36,7 +36,72 @@ def _emit(name, col, k):
     m = bpy.data.materials.new(name); m.use_nodes = True; b = m.node_tree.nodes['Principled BSDF']; b.inputs['Base Color'].default_value = (0, 0, 0, 1); b.inputs['Emission Color'].default_value = (*col, 1); b.inputs['Emission Strength'].default_value = k; return m
 
 
-def materials():
+# 敵の色。設定画(art/concept/pal.py)に合わせ、光の下で見て調整した値。質感ごとに (色, 粗さ, 金属感, 塗装の艶)
+def _hex(s): return tuple((lambda v: v / 12.92 if v <= .04045 else ((v + .055) / 1.055) ** 2.4)(int(s[i:i + 2], 16) / 255) for i in (1, 3, 5))
+GREEN = dict(glow=((.0, 1, .28), 2.6), hot=((.12, 1, .45), 5))
+FOE = dict(
+    valg=dict(white=('#3b4252', .37, .7, .2), ink=('#12141b', .42, .6, .2), accent=('#c08a2e', .28, .9, 0), grey=('#aeb4bf', .27, .9, 0), ink2=('#5b2390', .6, .0, 0), dark=('#1a1c22', .45, .7, 0), gun=('#4a505c', .35, .95, 0), steel=('#c3c9d3', .2, 1, 0), black=('#08090c', .6, .2, 0)),
+    rin=dict(white=('#262a35', .34, .35, .4), ink=('#c22a14', .3, .1, .6), accent=('#dcc18a', .4, .15, .3), grey=('#cfd4dc', .2, 1, 0), ink2=('#7d150f', .38, .1, .4), dark=('#17191f', .45, .7, 0), gun=('#464c58', .35, .95, 0), steel=('#c3c9d3', .2, 1, 0), black=('#07080a', .6, .2, 0)),
+    oldo=dict(white=('#857a66', .62, .05, 0), ink=('#2a2624', .5, .6, 0), accent=('#b8741c', .3, .92, 0), grey=('#c9bfa8', .55, .05, .05), ink2=('#5c5346', .6, .05, 0), dark=('#1c1a1a', .48, .7, 0), gun=('#565a60', .38, .95, 0), steel=('#b9bec6', .25, 1, 0), black=('#0a0909', .65, .2, 0)))
+
+
+KIND = dict(valg=dict(white='steel', ink='steel', grey='steel', accent='metal', ink2='cloth', steel='steel'), rin=dict(white='lacquer', ink='lacquer', ink2='cloth', accent='lacquer', grey='blade'),
+            oldo=dict(white='stone', grey='stone', ink2='stone', ink='steel', accent='bronze'))
+
+
+def _worn(name, col, rough, metal, coat, kind):
+    """敵の質感。鋼は打ち跡とこすれ傷、漆は艶と縁のすれ、石は欠けとしみ、青銅は緑の錆。模様は計算で作り、bake.py が画像に焼き付ける。"""
+    m = bpy.data.materials.new(name); m.use_nodes = True; N, L = m.node_tree.nodes, m.node_tree.links; B = N['Principled BSDF']; new = lambda t, **k: _set(N.new(t), k)
+    co = new('ShaderNodeTexCoord').outputs['Object']; geo = new('ShaderNodeNewGeometry')
+    def noise(sc, det=6, st=None, dist=0.):
+        n = new('ShaderNodeTexNoise'); n.inputs['Scale'].default_value = sc; n.inputs['Detail'].default_value = det; n.inputs['Distortion'].default_value = dist; v = co
+        if st: q = new('ShaderNodeMapping'); q.inputs['Scale'].default_value = st; q.inputs['Rotation'].default_value = (.2, .1, .35); L.new(co, q.inputs[0]); v = q.outputs[0]
+        L.new(v, n.inputs['Vector']); return n.outputs['Fac']
+    def ramp(x, a, b, c=0., d=1.):
+        n = new('ShaderNodeMapRange'); L.new(x, n.inputs[0])
+        for i, v in enumerate((a, b, c, d)): n.inputs[i + 1].default_value = v
+        return n.outputs[0]
+    mul = lambda a, b: _math(N, L, 'MULTIPLY', a, b); add = lambda a, b: _math(N, L, 'ADD', a, b); most = lambda a, b: _math(N, L, 'MAXIMUM', a, b)
+    def mix(f, a, b, mode='MIX'):
+        n = new('ShaderNodeMixRGB', blend_type=mode)
+        for i, v in enumerate((f, a, b)):
+            if isinstance(v, (int, float)): n.inputs[i].default_value = v if i == 0 else (v, v, v, 1)
+            elif isinstance(v, tuple): n.inputs[i].default_value = (*v, 1)
+            else: L.new(v, n.inputs[i])
+        return n.outputs[0]
+    big, mid, fine = noise(1.7, 8), noise(7, 8, dist=.4), noise(30, 6); scr = noise(5, 3, (22, 1.1, 22)); scr2 = noise(5, 3, (1.4, 26, 9))
+    bv = new('ShaderNodeBevel', samples=8); bv.inputs['Radius'].default_value = .02; dot = new('ShaderNodeVectorMath', operation='DOT_PRODUCT'); L.new(bv.outputs[0], dot.inputs[0]); L.new(geo.outputs['Normal'], dot.inputs[1])
+    ed = ramp(dot.outputs['Value'], .992, .93); ao = new('ShaderNodeAmbientOcclusion', samples=8, only_local=True); ao.inputs['Distance'].default_value = .2; cav = ramp(ao.outputs['AO'], .8, .25)
+    pv = new('ShaderNodeAttribute', attribute_name='pv').outputs['Fac']; hard = kind in ('steel', 'blade', 'metal')
+    k = {'steel': (.66, .55, .18), 'metal': (.7, 1, .1), 'lacquer': (.5, .55, .06), 'cloth': (.7, .5, .1), 'stone': (.6, 1, .22), 'bronze': (.7, .9, .12), 'blade': (.08, .4, .03)}[kind]    # 汚れ、縁のはげ、色むら
+    c = mix(1., col, mul(ramp(big, .3, .7, 1 - k[2], 1 + k[2] * .6), ramp(pv, 0, 1, .88, 1.08)), 'MULTIPLY')
+    worn = mul(ed, ramp(add(mul(fine, .3), mul(mid, .7)), .42, .62)); marks = mul(ramp(scr, .64, .7), ramp(mid, .5, .62)); marks = most(marks, mul(ramp(scr2, .67, .72), ramp(big, .5, .6)))
+    r = add(rough - .06, mul(mid, .14)); mt = metal; h = mul(fine, .1)
+    if kind == 'steel': h = add(mul(mid, .55), mul(marks, -.35)); r = add(r, mul(ramp(big, .4, .65), .1)); c = mix(mul(marks, .4), c, (.4, .43, .48))
+    if kind == 'blade': h = mul(scr, .12)
+    if kind == 'cloth':    # 織り目
+        w = new('ShaderNodeTexWave', bands_direction='DIAGONAL'); w.inputs['Scale'].default_value = 26; w.inputs['Distortion'].default_value = .6; L.new(co, w.inputs['Vector']); h = mul(w.outputs['Fac'], .5); c = mix(.35, c, ramp(w.outputs['Fac'], 0, 1, .55, 1.15), 'MULTIPLY')
+    if kind == 'stone':
+        vo = new('ShaderNodeTexVoronoi', feature='DISTANCE_TO_EDGE'); vo.inputs['Scale'].default_value = 2.1; q = new('ShaderNodeMixRGB', blend_type='ADD'); q.inputs[0].default_value = .35; L.new(co, q.inputs[1]); nn = new('ShaderNodeTexNoise'); nn.inputs['Scale'].default_value = 4; L.new(co, nn.inputs['Vector']); L.new(nn.outputs['Color'], q.inputs[2]); L.new(q.outputs[0], vo.inputs['Vector'])
+        crack = mul(ramp(vo.outputs['Distance'], .012, .002), ramp(big, .52, .62)); h = add(add(mul(mid, .8), mul(fine, .5)), mul(most(crack, worn), -1.2)); c = mix(ramp(mid, .42, .7, 0, .5), c, tuple(x * .55 for x in col)); c = mix(mul(crack, .85), c, (.02, .018, .015)); r = add(r, .08)
+    stain = mul(ramp(noise(3, 6, (5, .7, 5)), .52, .7), k[0] * .55); c = mix(most(mul(cav, k[0]), stain), c, tuple(x * .22 + .004 for x in col)); r = add(r, mul(cav, .2))
+    if kind == 'bronze': g = most(mul(cav, .9), mul(ramp(mid, .54, .66), .75)); c = mix(g, c, (.07, .22, .17)); r = add(r, mul(g, .3)); mt = ramp(g, 0, 1, metal, .1)
+    bare = {'steel': (.42, .45, .5), 'metal': (.95, .72, .36), 'lacquer': (.2, .17, .16), 'cloth': tuple(min(1, x * 2 + .03) for x in col), 'stone': tuple(min(1, x * 1.55 + .03) for x in col), 'bronze': (.9, .58, .26), 'blade': (.8, .83, .88)}[kind]
+    e = mul(worn, k[1]); c = mix(e, c, bare); L.new(c, B.inputs['Base Color'])
+    if hard: mt = add(mul(e, 1 - metal), metal)
+    if isinstance(mt, float): B.inputs['Metallic'].default_value = mt
+    else: L.new(mt, B.inputs['Metallic'])
+    L.new(r, B.inputs['Roughness']); bp = new('ShaderNodeBump'); bp.inputs['Strength'].default_value = {'stone': .55, 'steel': .16, 'cloth': .35}.get(kind, .1); bp.inputs['Distance'].default_value = .03; L.new(h, bp.inputs['Height']); bv2 = new('ShaderNodeBevel', samples=6); bv2.inputs['Radius'].default_value = .008; L.new(bv2.outputs[0], bp.inputs['Normal']); L.new(bp.outputs[0], B.inputs['Normal'])
+    B.inputs['Coat Weight'].default_value = coat; B.inputs['Coat Roughness'].default_value = .1; return m
+
+
+def foe_materials(bot):
+    m = {k: _worn(k, _hex(c), r, q, t, KIND[bot].get(k, 'metal' if k in ('gun', 'steel') else 'steel')) for k, (c, r, q, t) in FOE[bot].items()}
+    m.update({k: _emit(k, *v) for k, v in GREEN.items()}); m['glass'] = m['black'].copy(); return m
+
+
+def materials(bot='alto'):
+    if bot in FOE: return foe_materials(bot)
     g = bpy.data.materials.new('glass'); g.use_nodes = True; b = g.node_tree.nodes['Principled BSDF']; b.inputs['Base Color'].default_value = (.004, .006, .009, 1); b.inputs['Roughness'].default_value = .06; b.inputs['Coat Weight'].default_value = 1
     return dict(white=_paint('white', (.44, .455, .48), .3, wear=.3, coat=.45, dirt=.25, var=.02), grey=_paint('grey', (.26, .28, .31), .36, wear=.25, dirt=.25), ink=_paint('ink', (.017, .019, .024), .33, .15, .3, .4, bare=(.2, .21, .23), dirt=.2), ink2=_paint('ink2', (.05, .055, .065), .4, .2, .3, .2, dirt=.2), accent=_paint('accent', (.85, .16, .01), .32, wear=.3, dirt=.2),
                 dark=_paint('dark', (.022, .024, .029), .42, .7, .4, 0, dirt=.3), gun=_paint('gun', (.11, .117, .13), .33, .95, .4, 0), steel=_paint('steel', (.5, .52, .55), .2, 1, .2, 0, dirt=.3), black=_paint('black', (.006, .006, .007), .6, .2, 0, 0, dirt=0),
@@ -56,6 +121,21 @@ def flat(mats):
 
 
 VIEW = {'hero': ((-3.4, 8.6, -2.3), (0, 0, .75), 40), 'face': ((-1.25, 3.1, 2.15), (0, 0, 2.25), 85), 'face2': ((-3.2, 1.1, 2.5), (0, -.15, 2.25), 85), 'front': ((-4.6, 12.0, .2), (0, 0, .62), 43), 'chest': ((-2.6, 6.8, 1.4), (0, 0, 1.0), 62), 'lower': ((-2.8, 7.0, -.6), (0, 0, -1.75), 62), 'rear': ((3.4, -8.2, 1.8), (0, 0, .4), 42), 'right': ((6.6, 10.6, .3), (0, 0, .2), 50), 'back': ((5.4, -11.4, 2.2), (0, 0, .4), 50), 'low': ((-3.2, 6.6, -2.4), (0, 0, .5), 40), 'bust': ((-2.0, 5.2, 2.0), (0, .1, 1.5), 60), 'legs': ((-2.6, 6.0, -.9), (0, 0, -1.9), 60), 'wing': ((-1.5, 7.0, 3.2), (1.8, 0, 2.6), 70), 'side': ((-10.4, .4, .6), (0, 0, .15), 52)}
+
+
+STUDIO = dict(valg=((.05, .04, .085), (.62, .5, 1)), rin=((.085, .03, .026), (1, .62, .5)), oldo=((.085, .068, .046), (1, .8, .5)))    # 背景の色、ふちの光の色
+
+
+def studio(bot, cam):
+    """敵の紹介用の照明。大きな面の光を金属に映し込み、暗い体の輪郭を後ろの光で出す。"""
+    s = bpy.context.scene; bgc, rim = STUDIO[bot]; q = Vector((cam[0], cam[1], 0)).normalized(); r = Vector((-q.y, q.x, 0)); u = Vector((0, 0, 1))
+    for o in [o for o in s.objects if o.type == 'LIGHT']: bpy.data.objects.remove(o)
+    for a, sx, sy, col, k in (((-6, 6, 6.5), 5, 5, (1, .95, .88), 1500), ((7, 6, 1.5), 3, 9, (.75, .85, 1), 420), ((-7, -4.5, 3), 1.6, 10, rim, 850), ((6.5, -5, 4), 1.6, 10, (.8, .9, 1), 650), ((0, -2, 9), 7, 3, (1, 1, 1), 500), ((0, 7, -6), 9, 5, rim, 160)):
+        l = bpy.data.objects.new('l', bpy.data.lights.new('l', 'AREA')); s.collection.objects.link(l); l.data.shape = 'RECTANGLE'; l.data.size, l.data.size_y = sx, sy; l.data.color = col; l.data.energy = k; l.visible_camera = False
+        l.location = r * a[0] + q * a[1] + u * a[2]; l.rotation_euler = (-l.location).to_track_quat('-Z', 'Z').to_euler()
+    N = s.world.node_tree.nodes; e = next(n for n in N if n.type == 'VALTORGB').color_ramp.elements
+    for x, k in zip(e, (.25, 1.5, .5, .16)): x.color = (*[v * k for v in bgc], 1)
+    N['Background'].inputs[1].default_value = .8
 
 
 def scene(view, w, h, spp, space=False):

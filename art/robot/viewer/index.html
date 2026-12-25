@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="ja"><head><meta charset="utf-8"><title>レプロボ 敵3機の3D</title>
+<meta name="claude:search" content="ロボットゲーム「レプロボ」の敵、ヴァルグ、リン、オルドの3Dモデルを回して見るページ。指でなぞると回り、待機と攻撃の動き、部位が壊れた後の姿、色を外した形を切り替えられる。暗い舞台に1機ずつ立つ3Dビューア。">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Zen+Kaku+Gothic+New:wght@500;900&display=swap">
+<style>
+:root{color-scheme:dark;--c:#8f6cf0;--g:#141020}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--g);color:#f3f1ee;font:500 16px/1.5 "Zen Kaku Gothic New","Hiragino Sans",sans-serif;overflow:hidden;transition:background .5s}
+canvas{position:fixed;inset:0;width:100%;height:100%;touch-action:none;display:block}
+header{position:fixed;left:0;top:0;padding:calc(18px + env(safe-area-inset-top)) 22px;pointer-events:none;max-width:min(100vw,34em);text-shadow:0 1px 10px #000a}
+h1{font-size:clamp(34px,7vw,52px);line-height:1.05;margin:0 0 6px;font-weight:900}
+p{margin:0}
+#hint{opacity:.85;font-size:15px}
+footer{position:fixed;left:0;right:0;bottom:0;padding:0 14px calc(14px + env(safe-area-inset-bottom));display:grid;gap:10px;justify-items:center;pointer-events:none}
+nav{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;pointer-events:auto}
+button{font:inherit;color:inherit;min-height:46px;padding:0 18px;border:0;border-radius:6px;background:#ffffff1f;cursor:pointer;-webkit-tap-highlight-color:transparent}
+button[aria-pressed=true]{background:#f3f1ee;color:#16131c}
+#foes button{font-weight:900;font-size:18px}
+#foes button[aria-pressed=true]{background:var(--c);color:#fff}
+button:focus-visible{outline:3px solid #fff;outline-offset:2px}
+button:disabled{opacity:.4;cursor:default}
+#load{position:fixed;inset:0;display:grid;place-content:center;text-align:center;pointer-events:none}
+#load i{display:block;width:220px;height:4px;background:#ffffff26;margin:12px auto 0}
+#load b{display:block;height:100%;width:0;background:var(--c)}
+[hidden]{display:none!important}
+</style></head><body>
+<canvas id="c" aria-label="敵の3Dモデル"></canvas>
+<header><h1 id="name">ヴァルグ</h1><p id="hint"></p></header>
+<div id="load"><p id="msg">読み込み中</p><i><b id="bar"></b></i></div>
+<footer>
+<nav id="acts" aria-label="動き"><button id="attack">攻撃</button><button id="break" aria-pressed="false">右腕を壊す</button><button id="clay" aria-pressed="false">色を外す</button></nav>
+<nav id="foes" aria-label="敵を選ぶ"></nav>
+</footer>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.1/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.1/examples/jsm/"}}</script>
+<script type="module">
+import * as T from 'three'
+import {OrbitControls} from 'three/addons/controls/OrbitControls.js'
+import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
+const $=i=>document.getElementById(i)
+// 機体ごとの見せ方。cam は見る向き、size は画面に入れる幅と高さ、lost は壊れて飛ぶ部品
+const FOE={
+ valg:{name:'ヴァルグ',col:'#7d56e0',bg:'#120e1d',rim:0x9a7cff,cam:[-4.6,.6,-8.4],size:[8.4,8.6],y:-.3,lost:['foR','shR'],btn:'右腕を壊す',text:'第1階層。大剣を担ぎ上げ、重い一振りを落とす。',after:'右腕と大剣を失い、素手で飛び込む構えになる。'},
+ rin:{name:'リン',col:'#d8391f',bg:'#1c0a08',rim:0xff8a6a,cam:[4.4,.4,-8.4],size:[7.6,8.6],y:.5,lost:['foL','shL'],btn:'左腕を壊す',text:'第3階層。波打つ双剣で続けて4回斬る。',after:'左腕と剣を1本失う。'},
+ oldo:{name:'オルド',col:'#b9761f',bg:'#17120b',rim:0xffc87a,cam:[4,.8,-8.8],size:[7,8.8],y:.5,lost:['mantle','shellL','shellR'],btn:'盾を壊す',text:'第5階層。門で押し込み、鍵の長柄で突く。',after:'門と重い殻が外れ、細い本体が出る。'}}
+const calm=matchMedia('(prefers-reduced-motion:reduce)').matches
+const R=new T.WebGLRenderer({canvas:$('c'),antialias:true});R.setPixelRatio(Math.min(devicePixelRatio,2));R.toneMapping=T.ACESFilmicToneMapping;R.toneMappingExposure=1.15;R.shadowMap.enabled=true;R.shadowMap.type=T.PCFSoftShadowMap
+const S=new T.Scene,C=new T.PerspectiveCamera(32,1,.1,200),O=new OrbitControls(C,R.domElement);O.enableDamping=true;O.enablePan=false;O.minDistance=3;O.maxDistance=40;O.autoRotateSpeed=.7;O.autoRotate=!calm;O.maxPolarAngle=1.75
+R.domElement.addEventListener('pointerdown',()=>O.autoRotate=false)
+// 映り込み用の照明。面の光を並べた部屋を1度だけ写し取る
+{const E=new T.Scene,box=(x,y,z,w,h,c,k)=>{const m=new T.Mesh(new T.PlaneGeometry(w,h),new T.MeshBasicMaterial({color:new T.Color(c).multiplyScalar(k),side:T.DoubleSide}));m.position.set(x,y,z);m.lookAt(0,0,0);E.add(m)}
+ E.background=new T.Color(0x232833);box(-6,6,-6,6,6,0xfff1e0,9);box(8,2,-5,3,9,0xbfd4ff,4);box(-7,2,6,2,10,0xffffff,5);box(7,3,6,2,10,0xffffff,5);box(0,9,0,8,4,0xffffff,3.5);box(0,-8,-3,12,6,0x8090b0,.7)
+ const P=new T.PMREMGenerator(R);S.environment=P.fromScene(E,.02).texture;P.dispose()}
+const key=new T.DirectionalLight(0xfff0df,2.6);key.castShadow=true;key.shadow.mapSize.set(2048,2048);Object.assign(key.shadow.camera,{left:-6,right:6,top:6,bottom:-6,near:1,far:30});key.shadow.bias=-.0004;key.shadow.normalBias=.03
+const rim=new T.DirectionalLight(0xffffff,2.2);rim.position.set(3,4,9);S.add(key,key.target,rim)
+// 床。中央だけ見えて、端は背景に溶ける
+const cv=document.createElement('canvas');cv.width=cv.height=256;{const x=cv.getContext('2d'),g=x.createRadialGradient(128,128,0,128,128,128);g.addColorStop(0,'#fff');g.addColorStop(.35,'#999');g.addColorStop(1,'#000');x.fillStyle=g;x.fillRect(0,0,256,256)}
+const floor=new T.Mesh(new T.CircleGeometry(11,64),new T.MeshStandardMaterial({roughness:.75,metalness:.1,envMapIntensity:.35,transparent:true,alphaMap:new T.CanvasTexture(cv),depthWrite:false}));floor.rotation.x=-Math.PI/2;floor.receiveShadow=true;S.add(floor)
+// 核のにじみ
+const halo=(()=>{const c=document.createElement('canvas');c.width=c.height=128;const x=c.getContext('2d'),g=x.createRadialGradient(64,64,0,64,64,64);g.addColorStop(0,'rgba(20,255,110,.6)');g.addColorStop(.3,'rgba(0,200,80,.2)');g.addColorStop(1,'rgba(0,160,80,0)');x.fillStyle=g;x.fillRect(0,0,128,128);return new T.CanvasTexture(c)})()
+const time={value:0},clayMat=new T.MeshStandardMaterial({color:0xb9b6b0,roughness:.62,envMapIntensity:.7}),wave=m=>{m.onBeforeCompile=s=>{s.uniforms.uT=time;s.vertexShader='attribute vec2 sway;uniform float uT;\n'+s.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
+ {float w=sway.x*sway.x,p=sway.y*6.283;transformed+=w*vec3(.16*sin(uT*2.1-sway.x*4.+p),.30*sin(uT*2.7-sway.x*5.5+p),.16*sin(uT*1.9-sway.x*4.5+p*1.7));}`)};return m};wave(clayMat)
+const coreGlow=m=>{if(m.userData.w)return;m.userData.w=1;m.onBeforeCompile=s=>{s.fragmentShader=s.fragmentShader.replace('#include <opaque_fragment>','{float e=pow(saturate(dot(normal,normalize(vViewPosition))),2.5);outgoingLight=mix(vec3(.0,.30,.07),vec3(.10,1.15,.36),e);}\n#include <opaque_fragment>')}}
+const ON={},wait={};let cur=null,clay=false,seq=0
+// GLBの中の画像は <img> として読む。公開先では fetch(blob:) が止められることがあるため
+const GL=new GLTFLoader().register(p=>(p.textureLoader=new T.TextureLoader(p.options.manager),{name:'img'}))
+function load(id,show){return wait[id]??=new Promise((ok,no)=>GL.load(id+'.glb',g=>{const root=g.scene,mix=new T.AnimationMixer(root),A={},N={};root.traverse(o=>{if(o.isMesh){o.castShadow=o.receiveShadow=true;o.frustumCulled=false;const q=o.geometry,n=q.attributes.position.count;q.setAttribute('sway',q.attributes.uv1||new T.BufferAttribute(new Float32Array(n*2),2));o.userData.m=o.material;if(o.material.name.endsWith('_core')){o.castShadow=false;coreGlow(o.material)}if(o.material.name.endsWith('_body')&&!o.material.userData.w){wave(o.material);o.material.userData.w=1;for(const k of['map','normalMap','roughnessMap'])if(o.material[k])o.material[k].anisotropy=8}}if(o.name)N[o.name]=o})
+  for(const a of g.animations)A[a.name]=mix.clipAction(a);A.attack.setLoop(T.LoopOnce);A.attack.clampWhenFinished=true
+  const h=new T.Sprite(new T.SpriteMaterial({map:halo,blending:T.AdditiveBlending,depthWrite:false,transparent:true,toneMapped:false}));h.scale.setScalar(1.25);h.position.copy(({valg:new T.Vector3(0,.93,-.62),rin:new T.Vector3(0,.84,-.5),oldo:new T.Vector3(0,.92,-.6)})[id]);N.chest.add(h)
+  mix.addEventListener('finished',()=>{const f=ON[id];if(!f.broken)go(f,'idle',.25);$('attack').disabled=f.broken});ON[id]={id,root,mix,A,N,now:null,broken:false,bits:[],floor:0};ok(ON[id])},e=>{if(show?.())$('bar').style.width=100*e.loaded/(e.total||SIZE[id])+'%'},e=>{delete wait[id];no(e)}))}
+const SIZE={valg:4.7e6,rin:4.7e6,oldo:4.1e6}
+function go(f,name,fade=.35){const a=f.A[name];if(f.now===a&&name!=='attack')return;a.reset().play();if(f.now&&f.now!==a)a.crossFadeFrom(f.now,fade);f.now=a}
+function low(f){f.root.updateMatrixWorld(true);let y=9;for(const k of['ftL','ftR'])f.N[k].traverse(o=>{if(!o.isMesh)return;o.geometry.boundingBox||o.geometry.computeBoundingBox();const b=o.geometry.boundingBox,v=new T.Vector3;for(let i=0;i<8;i++)y=Math.min(y,v.set(i&1?b.max.x:b.min.x,i&2?b.max.y:b.min.y,i&4?b.max.z:b.min.z).applyMatrix4(o.matrixWorld).y)});return y-.02}
+function shade(f){f.root.traverse(o=>{if(o.isMesh)o.material=clay&&!o.userData.m.name.endsWith('_core')?clayMat:o.userData.m})}
+function smash(f,on){f.broken=on;for(const b of f.bits)S.remove(b.o);f.bits=[];const L=FOE[f.id].lost
+ for(const k of L){const n=f.N[k];if(!n)continue;if(on){n.updateWorldMatrix(true,true);const o=n.clone();n.matrixWorld.decompose(o.position,o.quaternion,o.scale);S.add(o);const q=new T.Box3().setFromObject(o).getCenter(new T.Vector3),v=new T.Vector3(q.x*1.6+Math.random()-.5,2.2+Math.random()*1.6,q.z*1.2-.8+Math.random());f.bits.push({o,v,w:new T.Vector3(Math.random()*4-2,Math.random()*4-2,Math.random()*4-2),t:0})}n.visible=!on}
+ go(f,on?'broken':'idle',on?.45:.6);ui()}
+function ui(){const f=cur,d=FOE[f.id];$('name').textContent=d.name;$('hint').textContent=f.broken?d.after:d.text;$('break').textContent=f.broken?'元に戻す':d.btn;$('break').setAttribute('aria-pressed',f.broken);$('attack').disabled=f.broken;$('clay').setAttribute('aria-pressed',clay);document.documentElement.style.setProperty('--c',d.col)}
+function frame(){const d=FOE[cur?.id||'valg'],w=innerWidth,h=innerHeight;R.setSize(w,h,false);C.aspect=w/h;const t=Math.tan(C.fov*Math.PI/360),k=Math.max(d.size[1]/2/t*1.22,d.size[0]/2/t/C.aspect*1.04),v=new T.Vector3(...d.cam).normalize().multiplyScalar(k);O.target.set(0,d.y-(w/h<.8?.3:.75),0);C.position.copy(v.add(O.target));C.updateProjectionMatrix();O.update()}
+async function pick(id){const n=++seq,d=FOE[id];for(const b of $('foes').children)b.setAttribute('aria-pressed',b.dataset.id===id);document.documentElement.style.setProperty('--c',d.col);document.documentElement.style.setProperty('--g',d.bg);$('load').hidden=!!ON[id];$('name').textContent=d.name;$('hint').textContent=d.text;$('msg').textContent='読み込み中';$('bar').style.width='0'
+ if(cur){S.remove(cur.root);for(const b of cur.bits)S.remove(b.o);cur.bits=[]}
+ let f;try{f=await load(id,()=>n===seq)}catch{if(n===seq)$('msg').textContent='読み込めませんでした。もう一度、名前を押してください。';return}
+ if(n!==seq)return;$('load').hidden=true;cur=f;S.add(f.root);S.background=new T.Color(d.bg);floor.material.color.set(d.bg).multiplyScalar(4);rim.color.set(d.rim);shade(f);go(f,f.broken?'broken':'idle',0);f.mix.update(0);f.floor=low(f);ui();frame()}
+$('foes').innerHTML=Object.entries(FOE).map(([k,d])=>`<button data-id="${k}" id="foe-${k}">${d.name}</button>`).join('')
+$('foes').onclick=e=>{const b=e.target.closest('button');if(b&&(b.dataset.id!==cur?.id||$('load').hidden===false)){history.replaceState(null,'','#'+b.dataset.id);pick(b.dataset.id)}}
+$('attack').onclick=()=>{if(cur&&!cur.broken){cur.A.attack.stop();go(cur,'attack',.12)}}
+$('break').onclick=()=>cur&&smash(cur,!cur.broken)
+$('clay').onclick=()=>{if(!cur)return;clay=!clay;shade(cur);for(const b of cur.bits)b.o.traverse(o=>{if(o.isMesh)o.material=clay?clayMat:o.userData.m||o.material});ui()}
+addEventListener('resize',frame)
+const ck=new T.Clock
+R.setAnimationLoop(()=>{const dt=Math.min(ck.getDelta(),.05);time.value+=calm?0:dt;if(cur){const f=cur;f.mix.update(dt);f.floor+=(low(f)-f.floor)*Math.min(1,dt*(f.now===f.A.attack?0:2.5));floor.position.y=f.floor
+  for(const b of f.bits){b.t+=dt;b.v.y-=5*dt;b.o.position.addScaledVector(b.v,dt);b.o.rotateX(b.w.x*dt).rotateY(b.w.y*dt).rotateZ(b.w.z*dt);if(b.t>1.3)b.o.scale.multiplyScalar(Math.max(0,1-dt*5));if(b.t>2.4)S.remove(b.o)}f.bits=f.bits.filter(b=>b.t<=2.4)}
+ O.update();const q=C.position.clone().sub(O.target).normalize();key.position.copy(O.target).addScaledVector(q,8).add(new T.Vector3(-q.z,0,q.x).multiplyScalar(-6)).add(new T.Vector3(0,9,0));key.target.position.copy(O.target);R.render(S,C)})
+window.view={C,O,S,R,smash,pick,get cur(){return cur}}
+const first=location.hash.slice(1);frame();pick(FOE[first]?first:'valg').then(()=>{for(const k in FOE)load(k).catch(()=>{})})
+</script></body></html>

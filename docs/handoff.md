@@ -92,7 +92,7 @@ node prototype/test/values.js > core-tests/Tests/prototype-values.json    # リ�
 - 移す途中で見つけ、試作とC#の両方で直した不具合: (1) 敵が連射の途中で体勢を崩し、その間に左腕が壊れると、敵が攻撃しなくなる。(2) 戦域の端では斬り込みが敵に届かない(敵の範囲を47、自機を54にした)
 
 ## 本番用の機体(Blender)
-機体の3Dモデルを、Blenderのプログラムで作っている(`art/robot/`)。形の決め方は `docs/mecha-design.md`。アルトは採用済み。ほかの3機は、設定画の下敷きとして形だけ作った段階。アルトの関節の位置と構えの計算は `stage1.html` と同じなので、試作の動きをそのまま当てられる見込み(まだ構え4種でしか確かめていない)。
+機体の3Dモデルを、Blenderのプログラムで作っている(`art/robot/`)。形の決め方は `docs/mecha-design.md`。アルトは採用済み。味方のほかの3機は、設定画の下敷きとして形だけ作った段階。敵3機は、質感と動きを入れたゲーム用のデータまで作った(下の「敵の3Dデータ」)。アルトの関節の位置と構えの計算は `stage1.html` と同じなので、試作の動きをそのまま当てられる見込み(まだ構え4種でしか確かめていない)。
 
 | ファイル | 中身 |
 |---|---|
@@ -102,6 +102,9 @@ node prototype/test/values.js > core-tests/Tests/prototype-values.json    # リ�
 | `rig.py` | 構えから部品の位置を決める計算 |
 | `look.py` | 質感、照明、カメラ、背景 |
 | `build.py` | 組み立て、構え、描画、書き出し |
+| `bake.py` | 敵をゲーム用のGLBにする。質感の焼き付けと、動きの書き出し |
+| `finish.py` | 描いた画像のざらつきを取り、光をにじませる |
+| `viewer/` | 敵の3Dデータと、それを回して見るページ |
 
 ```
 apt-get install -y --no-install-recommends blender python3-numpy
@@ -112,9 +115,25 @@ blender -b --factory-startup -P art/robot/build.py -- 出力.png --lite --glb �
 
 - `--view`: front、right、back、side、low、bust、legs、wing。`--pose`: idle、stand、ready、slash。敵には、部位が壊れた後の broken もある。`--space` で宇宙の背景
 - 三角形は、アルトの画像用が約16万、`--lite`(ゲーム用の軽い形)が約7万。1版のGLBはthree.jsで読めることを確認した。**Unityでの表示とiPhoneでの速さは未確認**
-- 塗装のはげと汚れは、まだ画像用の計算だけで、GLBには入らない。次に、これを画像に焼き付けてゲームでも使えるようにする
-- `art/robot/renders/` は、採用されたアルト2版の画像
-- Ubuntu版のBlenderにはノイズ除去がない。画像は外部の `oidn` で仕上げた
+- `build.py` のGLBには、塗装のはげと汚れが入らない。敵は `bake.py` で焼き付けた。アルトも同じ方法で作れるが、まだ作っていない(`bake.py` は `MOVE` のある機体用)
+- `art/robot/renders/` は、採用されたアルト2版と、敵3機(ユーザーの返事待ち)の画像
+- Ubuntu版のBlenderにはノイズ除去がない。画像は `finish.py`(外部の `oidn` を使う)で仕上げる
+
+### 敵の3Dデータ
+`art/robot/viewer/` の `valg.glb`、`rin.glb`、`oldo.glb`。
+
+```
+blender -b --factory-startup -P art/robot/bake.py -- art/robot/viewer/valg.glb --robot valg --spp 6
+python3 -m http.server -d art/robot/viewer 8000     # ブラウザで開く。three.js はネットから読む
+```
+
+- 1機あたり約5万三角形、画像は2048角が3枚(色、影と粗さと金属感、凹凸)。質感は、画像を貼った面と、緑に光る核の2つだけ
+- 軸は試作と同じ(上が+Y、前が-Z、右が+X)。GLBの標準は前が+Zなので、読み込む側で半回転させる
+- 部品は `rig.py` と同じ名前で分かれている。壊れた部位は、各機体の `BROKEN` にある部品を消す
+- 動きは `idle`、`attack`、`broken`(壊れた後の待機)。中身は各機体の `MOVE`、息づかいは `rig.py` の `pose_at`。技の時間割は試作の敵とまだ合わせていない
+- 外套、袖、裾の揺れはデータに入っていない。2つ目のUV(uが揺れの強さ、vが帯ごとのずれ)を使い、ゲームの側で頂点を動かす。例は `viewer/index.html` の `wave`
+- 背中の噴射口は光らせない。緑の光が2つ並ぶと目に見え、「敵の核は1つ」の決まりが崩れるため
+- **Unityでの表示とiPhoneでの速さは未確認**
 
 ### 設定画
 下敷きの立体から、ペンと塗りの絵を描く(`art/concept/`)。`ink.py` が線、影、ハイライト、`pal.py` が機体ごとの色、`sheet.py` が1枚へのまとめ。

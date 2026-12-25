@@ -16,7 +16,7 @@ def scaled(p, fn, M):
 def core(p, y, z, r=.16):
     """核。黒いくぼみの中で光り、細い輪が囲む。"""
     p.ball(r, 'glow', T(0, y, z)); p.ball(r * .55, 'hot', T(0, y, z - r * .55))
-    for k, a in ((1.35, .0), (1.62, .5)): p.lathe([(r * k, -.018), (r * (k + .1), -.012), (r * (k + .1), .012), (r * k, .018)], 'steel', T(0, y, z) @ RX(HP + a), 32)
+    for k, a in ((1.35, .0), (1.62, .5)): p.lathe([(r * k, -.018), (r * (k + .1), -.012), (r * (k + .1), .012), (r * k, .018)], 'gun', T(0, y, z) @ RX(HP + a), 32)
 
 
 def ribs(p, rows, a0=16, a1=112, t=.05, mat='white', h=.12, drop=.1):
@@ -42,9 +42,22 @@ def ribbon(p, pts, w0, w1, mat, up=(0, 1, 0), twist=0., n=12, t=.02, gap=.12, ed
         x = min(max(x, 0), m); i = min(int(x), m - 1); q = c[i].lerp(c[i + 1], x - i); d = (c[min(i + 2, m)] - c[max(i - 1, 0)]).normalized(); g = x / m
         u = Vector(up); u = (u - d * u.dot(d)).normalized(); u = Matrix.Rotation(twist * g, 3, d) @ u; v = d.cross(u); w = (w0 + (w1 - w0) * g) * (1 if g < .8 else max(.02, (1 - g) / .2) ** .8); th = t * (1 - .5 * g)
         return [q - u * w, q - u * w * .1 + v * th, q + u * w, q - u * w * .1 - v * th]
+    ph = p.rnd.random()
     for k in range(n):
-        a, b = k * 4 + 4 * gap / 2, k * 4 + 4 - 4 * gap / 2; bm = _loft([ring(a + (b - a) * j / 4) for j in range(5)]); _bevel(bm, .005, 1); p.put(bm, edge if edge and k % 4 == 3 else mat)
+        a, b = k * 4 + 4 * gap / 2, k * 4 + 4 - 4 * gap / 2; bm = _loft([ring(a + (b - a) * j / 4) for j in range(5)]); _bevel(bm, .005, 1); _sway(bm, c, a, b, ph); p.put(bm, edge if edge and k % 4 == 3 else mat)
     p.rod(c[0], c[2], w0 * .3, 'dark')
+
+
+def _sway(bm, c, a, b, ph):
+    """揺れの強さ(根元が0、先が1)と、帯ごとのずれを頂点に持たせる。ゲームの側で、この値を使って揺らす。"""
+    s, q = bm.verts.layers.float.new('sway'), bm.verts.layers.float.new('phase'); n = len(c) - 1; ks = range(max(0, int(a) - 1), min(n, int(b) + 2) + 1)
+    for v in bm.verts: v[s] = min(ks, key=lambda k: (c[k] - v.co).length) / n; v[q] = ph
+
+
+def jet(p, r, l, M, petals):
+    """噴射口。敵の光は核1つだけにするので、奥を光らせない。噴く時の炎はゲームの側で足す。"""
+    n = len(p.items); p.nozzle(r, l, M, petals)
+    for it in p.items[n:]: it[1] = {'hot': 'black', 'glow': 'gun'}.get(it[1], it[1])
 
 
 def mitt(p, y=-1.4, mat='ink'):
