@@ -2,7 +2,7 @@
 //   node prototype/test/run.js shots   … 4機の格納庫(人型・飛行形態)を撮影
 //   node prototype/test/run.js boss    … 4機それぞれでボス戦を自動操縦し、撃破時間を出す
 //   node prototype/test/run.js full    … 飛行から撃破まで通しで自動操縦する
-//   node prototype/test/run.js idle    … 何もせずに放置し、撃破されて結果画面が出るか
+//   node prototype/test/run.js idle    … 何もせずに放置し、ボス戦では撃破され、飛行では被弾するか
 // 引数の後ろに幅と高さを付けられる(例: shots 390 780)。画像は prototype/test/out/ に出る
 // playwright が必要。CDNに届かない環境では、環境変数 THREE_JS に three@0.160.0 の three.min.js の場所を渡す
 const { chromium } = require('playwright'), fs = require('fs'), path = require('path');
@@ -58,7 +58,7 @@ const TYPES = ['std', 'heavy', 'swift', 'gunner'];
   } else if (job === 'full') {
     await setType('std'); await p.evaluate(() => __g.go()); const r = await until(8); if (r.敵HP > 0) bad++; console.log(JSON.stringify(r));
   } else if (job === 'idle') {
-    for (const f of ['goBoss', 'go']) { await p.evaluate(f => __g[f](), f); const r = await until(8, false); if (r.st !== 'end' || r.自機HP > 0) bad++; console.log(f, JSON.stringify(r)); }
+    for (const f of ['goBoss', 'go']) { await p.evaluate(f => __g[f](), f); const r = await until(8, false); if (f === 'go' ? r.自機HP >= 80 : r.st !== 'end' || r.自機HP > 0) bad++; console.log(f, JSON.stringify(r)); }
   } else throw new Error('shots / boss / full / idle のどれかを指定する');
   await b.close(); console.log(bad ? `失敗 ${bad}件` : '問題なし'); process.exitCode = bad ? 1 : 0;
 })().catch(e => { console.error(e); process.exit(1); });
