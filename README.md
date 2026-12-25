@@ -8,6 +8,7 @@
 - [ゲーム仕様書](docs/spec.md)
 - [世界設定](docs/world.md)(物語の結末を含む)
 - [キャラクター設定](docs/characters.md)
+- [引き継ぎ書](docs/handoff.md)
 - [開発の前提と進捗](CLAUDE.md)
 
 リポジトリ名は旧プロジェクトのものです。中身はレプラボ専用です。
