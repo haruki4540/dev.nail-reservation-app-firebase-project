@@ -9,6 +9,10 @@
 *.csproj
 *.sln
 
+# Core の自動テスト(Unityを使わない)
+!core-tests/**/*.csproj
+core-tests/**/[Bb]in/
+
 # Xcode / macOS
 DerivedData/
 xcuserdata/
