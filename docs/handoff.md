@@ -25,6 +25,7 @@ three.js r160、1ファイル、画像素材なし。1行が長いので、行�
 | `UL` `ultStep` `ultBeam` | 型ごとの必殺技 |
 | `flyStep` `morphStep` `duelStep` `foeStep` | 飛行、変形、一騎打ち、ボスの行動 |
 | `G` `st` | 進行中の値、画面の状態(title / hangar / fly / morph / duel / end) |
+| `CMF` `CM` `calm` `#rest` | 酔い対策の強さごとの値、いまの値、高さの遊び、画面に固定した枠 |
 | `LK` `faceE` `marks` | 視点の操作、敵の方へ向く動き、敵の目印とレーダー |
 | `GS` `SK` | 速さの設定(標準は時間の進みが0.88倍)、揺れの設定 |
 | `HG` | 格納庫の設定。端末の `replabo-hangar` に保存 |
@@ -45,12 +46,14 @@ three.js r160、1ファイル、画像素材なし。1行が長いので、行�
 node prototype/test/run.js boss    # 4機でボス戦を自動操縦。撃破時間をそろえる目安
 node prototype/test/run.js full    # 飛行から撃破まで
 node prototype/test/run.js idle    # 放置して、ボス戦で撃破されるか、飛行で被弾するか
-node prototype/test/camera.js 120  # カメラの回転と傾きを測る(60か120)
+node prototype/test/camera.js 120 1  # カメラの回転、傾き、縦揺れを測る(コマ数、酔い対策の強さ0〜2)
 node prototype/test/run.js shots   # 格納庫の画像を prototype/test/out/ に保存
 ```
 playwrightが必要。CDNに届かない環境では `npm pack three@0.160.0` を展開し、`THREE_JS=<three.min.jsの場所>` を付ける。自動操縦はどの機体も約30〜50秒で撃破する。人が遊んだ時の難しさは分からない。
 
 ## 酔い対策と120コマをUnityのアプリへ移す時の値
+**酔い対策は `packages/com.replobo.core/Runtime/ComfortCamera.cs` を使う。** 手順、強さごとの値、根拠は `docs/comfort.md`。下の表は「なし」でも守る上限と、コマ数の扱い。
+
 ブラウザの試作では対応済み(コミット c61efd2 の `visual`、`loop`、`pace`)。アプリの作りが違う時は、同じ上限になるように合わせる。
 
 | 対象 | 値 |
@@ -60,7 +63,7 @@ playwrightが必要。CDNに届かない環境では `npm pack three@0.160.0` �
 | カメラの位置と注視点 | 行き過ぎないばね(Unityなら `Vector3.SmoothDamp`)で、急に動き出させない |
 | 間合いで変わるカメラの距離 | ゆっくり変える(1秒で約半分) |
 | 画面の揺れ | 揺れのずれを、次のコマのカメラの計算に持ち越さない |
-| 回っている間 | 毎秒0.3ラジアンから、画面の端を少しずつ暗くする(最大6割) |
+| 回っている間 | 毎秒0.3ラジアンから、画面の端を少しずつ暗くする(なしは0、弱めは4割、強めは6割) |
 | 飛行(アプリにある場合) | 水平に戻る傾きは毎秒0.5ラジアン、画面の回転は毎秒1.45ラジアンまで |
 | コマ数 | 120Hzの画面では120。保てなければ画質を下げ、それでも無理なら60に固定。計算は1/60秒のままで、間のコマは前後の位置をならす |
 
